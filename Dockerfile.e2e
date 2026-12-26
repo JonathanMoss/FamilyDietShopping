@@ -1,0 +1,14 @@
+FROM mcr.microsoft.com/playwright:v1.52.0-noble
+
+WORKDIR /app
+ENV NEXT_TELEMETRY_DISABLED=1
+
+COPY package.json ./
+RUN npm install && npm install --no-save @playwright/test@1.52.0
+
+COPY . .
+
+RUN printf '#!/bin/sh\nset -e\necho "==> 1. TypeScript Typecheck"\nnpm run typecheck\necho "==> 2. Vitest Unit & Integration Tests"\nnpm test\necho "==> 3. Production Next.js Build"\nnpm run build\ncp -r public .next/standalone/public\ncp -r .next/static .next/standalone/.next/static\necho "==> 4. Playwright Headless Chromium E2E Tests (isolated DB)"\nexport DATABASE_PATH=/tmp/e2e-test.db\nrm -f /tmp/e2e-test.db*\nPORT=3100 HOSTNAME=127.0.0.1 node .next/standalone/server.js &\nSERVER_PID=$!\ntrap "kill $SERVER_PID 2>/dev/null || true" EXIT\nfor i in $(seq 1 30); do\n  if node -e "fetch(\"http://127.0.0.1:3100/api/health\").then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"; then\n    break\n  fi\n  sleep 1\ndone\nE2E_BASE_URL=http://127.0.0.1:3100 npx playwright test\n' > /app/run-e2e.sh \
+  && chmod +x /app/run-e2e.sh
+
+CMD ["/app/run-e2e.sh"]

@@ -1,0 +1,18 @@
+services:
+  family-diet:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: family-diet-shopping
+    restart: unless-stopped
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      - NODE_ENV=production
+      - DATABASE_PATH=/app/data/family-diet.db
+      - APP_SECRET=${APP_SECRET:-family-diet-local-secret-please-change}
+      - COOKIE_SECURE=${COOKIE_SECURE:-auto}
+      - USDA_API_KEY=${USDA_API_KEY:-}
+      - TZ=${TZ:-UTC}
+    volumes:
+      - ./data:/app/data
