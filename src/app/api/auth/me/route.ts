@@ -15,12 +15,11 @@ import {
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  if (!hasAnyUsers()) {
-    return NextResponse.json({ needsSetup: true, actor: null });
-  }
-
   const actor = await getSessionMember();
   if (!actor) {
+    if (!hasAnyUsers()) {
+      return NextResponse.json({ needsSetup: true, actor: null });
+    }
     return NextResponse.json({ needsSetup: false, actor: null }, { status: 401 });
   }
 

@@ -2,7 +2,7 @@ import crypto from "crypto";
 import { cookies, headers } from "next/headers";
 import { eq, and, gt } from "drizzle-orm";
 import { getDb } from "@/db";
-import { members, sessions } from "@/db/schema";
+import { householdSettings, members, sessions } from "@/db/schema";
 
 export const SESSION_COOKIE_NAME = "fd_session";
 export const ACTIVE_MEMBER_COOKIE = "fd_active_member";
@@ -152,7 +152,74 @@ export async function destroySession(): Promise<void> {
   cookieStore.delete(ACTIVE_MEMBER_COOKIE);
 }
 
+
+export function isForwardAuthEnabled(): boolean {
+  return (process.env.AUTH_TRUST_FORWARD_HEADER || "").toLowerCase() === "true";
+}
+
+export function resolveForwardAuthMember(
+  rawUser: string | null | undefined,
+  rawName?: string | null,
+  rawGroups?: string | null
+): AuthMember | null {
+  if (!isForwardAuthEnabled()) return null;
+  const username = (rawUser || "").trim().toLowerCase();
+  if (!username) return null;
+
+  const db = getDb();
+  const existing = db.select().from(members).where(eq(members.username, username)).get();
+  if (existing) return serializeMember(existing);
+
+  const groups = (rawGroups || "")
+    .split(",")
+    .map((g) => g.trim().toLowerCase())
+    .filter(Boolean);
+  const isAdmin = groups.includes("admins") || groups.includes("admin") || !hasAnyUsers();
+  const displayName =
+    (rawName || "").trim() || username.charAt(0).toUpperCase() + username.slice(1);
+  const now = Date.now();
+  const id = crypto.randomUUID();
+
+  db.insert(householdSettings)
+    .values({ id: 1, householdName: "Our Family", updatedAt: now })
+    .onConflictDoNothing()
+    .run();
+
+  db.insert(members)
+    .values({
+      id,
+      name: displayName,
+      role: isAdmin ? "ADMIN" : "MEMBER",
+      username,
+      passwordHash: null,
+      createdAt: now,
+      updatedAt: now,
+    })
+    .run();
+
+  const created = db.select().from(members).where(eq(members.id, id)).get();
+  return created ? serializeMember(created) : null;
+}
+
+export async function getForwardAuthMember(): Promise<AuthMember | null> {
+  if (!isForwardAuthEnabled()) return null;
+  try {
+    const h = await headers();
+    const headerName = (process.env.AUTH_FORWARD_HEADER || "remote-user").toLowerCase();
+    return resolveForwardAuthMember(
+      h.get(headerName),
+      h.get("remote-name"),
+      h.get("remote-groups")
+    );
+  } catch {
+    return null;
+  }
+}
+
 export async function getSessionMember(): Promise<AuthMember | null> {
+  const forwarded = await getForwardAuthMember();
+  if (forwarded) return forwarded;
+
   const cookieStore = await cookies();
   const rawToken = cookieStore.get(SESSION_COOKIE_NAME)?.value;
   if (!rawToken) return null;
