@@ -12,6 +12,8 @@ services:
       - DATABASE_PATH=/app/data/family-diet.db
       - APP_SECRET=${APP_SECRET:-family-diet-local-secret-please-change}
       - COOKIE_SECURE=${COOKIE_SECURE:-auto}
+      - AUTH_TRUST_FORWARD_HEADER=${AUTH_TRUST_FORWARD_HEADER:-false}
+      - AUTH_FORWARD_HEADER=${AUTH_FORWARD_HEADER:-remote-user}
       - USDA_API_KEY=${USDA_API_KEY:-}
       - TZ=${TZ:-UTC}
     volumes:
